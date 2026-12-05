@@ -561,3 +561,117 @@ class Block(nn.Module):
 
         return out
 
+# Step 9 - GatedGPT
+class GatedGPT(nn.Module):
+    """
+    Small decoder-only language model built from pre-norm Transformer blocks.
+
+    Architecture:
+        Token Embedding + Positional Embedding
+        -> Transformer Blocks
+        -> Final RMSNorm
+        -> Language Model Head
+
+    Stores the detached hidden state after every Transformer block.
+    """
+
+    def __init__(
+        self,
+        vocab_size,
+        n_ctx,
+        d_model,
+        n_layers,
+        h,
+        d_ff,
+        position=None,
+        **block_kwargs
+    ):
+        super().__init__()
+
+        # Learned token and positional embeddings.
+        self.tok_emb = nn.Embedding(vocab_size, d_model)
+        self.pos_emb = nn.Embedding(n_ctx, d_model)
+
+        # Stack the requested number of Transformer blocks.
+        self.blocks = nn.ModuleList([
+            Block(
+                d_model,
+                h,
+                d_ff,
+                position,
+                **block_kwargs
+            )
+            for _ in range(n_layers)
+        ])
+
+        # Final normalization and independent language-model head.
+        self.norm_f = RMSNorm(d_model)
+        self.lm_head = nn.Linear(
+            d_model,
+            vocab_size,
+            bias=False
+        )
+
+        # Initialize every Linear and Embedding weight from N(0, 0.02).
+        # RMSNorm weights and input-independent gate parameters
+        # retain their original initialization.
+        for module in self.modules():
+            if isinstance(module, (nn.Linear, nn.Embedding)):
+                nn.init.normal_(
+                    module.weight,
+                    mean=0.0,
+                    std=0.02
+                )
+
+        # Stores the detached output of every Transformer block.
+        self.last_hidden = []
+
+    def forward(self, idx):
+        """
+        Generate vocabulary logits for an input token sequence.
+
+        Args:
+            idx: Integer tensor of shape (B, n), where n <= n_ctx.
+
+        Returns:
+            logits: Tensor of shape (B, n, vocab_size).
+
+        Also stores:
+            self.last_hidden: A list containing one detached hidden-state
+            tensor of shape (B, n, d_model) per Transformer block.
+        """
+
+        B, n = idx.shape
+
+        # Ensure the input sequence does not exceed the context length.
+        if n > self.pos_emb.num_embeddings:
+            raise ValueError(
+                f"Sequence length {n} exceeds the maximum "
+                f"context length {self.pos_emb.num_embeddings}."
+            )
+
+        # Create position indices: 0, 1, ..., n-1.
+        positions = torch.arange(n, device=idx.device)
+
+        # Combine token embeddings with learned positional embeddings.
+        x = self.tok_emb(idx) + self.pos_emb(positions)
+
+        # Create a fresh list for the hidden states of this forward pass.
+        hidden_states = []
+
+        # Pass the hidden representation through every Transformer block.
+        for block in self.blocks:
+            x = block(x)
+
+            # Store a detached copy of the block's output.
+            hidden_states.append(x.detach())
+
+        # Save all intermediate hidden states.
+        self.last_hidden = hidden_states
+
+        # Normalize the final hidden representation and project it
+        # into vocabulary-sized logits.
+        logits = self.lm_head(self.norm_f(x))
+
+        return logits
+
