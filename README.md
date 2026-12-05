@@ -15,6 +15,7 @@ python scaffold.py
 - [x] **3.** Attention
 - [x] **4.** merged_head_map
 - [x] **5.** gate_activation
+- [x] **6.** Gate
 
 ---
 

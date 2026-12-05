@@ -234,3 +234,123 @@ def gate_activation(z, act="sigmoid"):
             "Choose from 'sigmoid', 'ns_sigmoid', 'silu', or 'identity'."
         )
 
+# Step 6 - Gate
+class Gate(nn.Module):
+    """
+    Gated attention mechanism.
+
+    Applies either:
+        Y' = Y * gate_activation(X @ W_theta)
+    or:
+        Y' = Y + gate_activation(X @ W_theta)
+
+    Supports elementwise and headwise gating, shared and
+    head-specific scores, and input-dependent or fixed gates.
+    """
+
+    def __init__(
+        self,
+        d_model,
+        h,
+        d_k,
+        granularity="elementwise",
+        shared=False,
+        additive=False,
+        act="sigmoid",
+        input_dependent=True
+    ):
+        super().__init__()
+
+        # Store gate configuration.
+        self.h = h
+        self.shared = shared
+        self.additive = additive
+        self.act = act
+        self.input_dependent = input_dependent
+
+        # Determine the number of gating scores required.
+        if granularity == "elementwise":
+            m = h * d_k
+        elif granularity == "headwise":
+            m = h
+        else:
+            raise ValueError(
+                "Invalid granularity. Choose 'elementwise' or 'headwise'."
+            )
+
+        self.granularity = granularity
+
+        # Create either a learnable input projection or a fixed gate.
+        if input_dependent:
+            self.W_theta = nn.Linear(d_model, m, bias=False)
+        else:
+            # Zero initialization gives a sigmoid score of 0.5.
+            self.theta = nn.Parameter(torch.zeros(m))
+
+        # Stores gating scores from the most recent forward pass.
+        self.last_score = None
+
+    def score(self, X):
+        """
+        Compute gating scores from the input tensor.
+
+        Args:
+            X: Input tensor of shape (B, n, d_model).
+
+        Returns:
+            Gating scores with shape:
+                (B, h, n, d_k) for elementwise gating.
+                (B, h, n, 1) for headwise gating.
+                A head dimension of 1 is used when scores are shared.
+        """
+
+        B, n, _ = X.shape
+
+        # Compute gate pre-activations.
+        if self.input_dependent:
+            z = self.W_theta(X)
+        else:
+            # Repeat the fixed learnable gate across all tokens and batches.
+            z = self.theta.view(1, 1, -1).expand(B, n, -1)
+
+        # Determine the number of scores assigned to each head.
+        scores_per_head = z.size(-1) // self.h
+
+        # Reshape the scores into separate attention heads.
+        z = z.reshape(
+            B, n, self.h, scores_per_head
+        ).transpose(1, 2)
+
+        # Convert pre-activations into gating scores.
+        s = gate_activation(z, self.act)
+
+        # Share scores across heads by averaging over the head dimension.
+        if self.shared:
+            s = s.mean(dim=1, keepdim=True)
+
+        return s
+
+    def forward(self, Y, X):
+        """
+        Apply gating to the attention output.
+
+        Args:
+            Y: Attention output of shape (B, h, n, d_k).
+            X: Input tensor of shape (B, n, d_model).
+
+        Returns:
+            Gated attention output with shape (B, h, n, d_k).
+        """
+
+        # Compute the gating scores.
+        s = self.score(X)
+
+        # Store detached scores for analysis and evaluation.
+        self.last_score = s.detach()
+
+        # Apply multiplicative or additive gating.
+        if self.additive:
+            return Y + s
+        else:
+            return Y * s
+
