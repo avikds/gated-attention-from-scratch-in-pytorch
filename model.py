@@ -810,3 +810,91 @@ def lr_at(step, max_lr, warmup, total, min_lr=0.0):
 
     return float(lr)
 
+# Step 14 - train
+def train(model, data, n_steps, batch_size, max_lr, warmup,
+          min_lr=0.0, generator=None):
+    """
+    Train a language model using AdamW and a warm-up/cosine
+    learning-rate schedule.
+
+    Args:
+        model: Language model to train.
+        data: Integer tensor of shape (rows, n_ctx), containing
+              one token sequence per row.
+        n_steps: Total number of training updates.
+        batch_size: Number of sequences per batch.
+        max_lr: Maximum learning rate.
+        warmup: Number of warm-up updates.
+        min_lr: Minimum learning rate for cosine decay.
+        generator: Optional torch.Generator for reproducible
+                   batch sampling.
+
+    Returns:
+        losses: List of Python floats containing the training
+                loss for each update. Training stops early if
+                a non-finite loss is encountered.
+    """
+
+    # Set the model to training mode.
+    model.train()
+
+    # Initialize the AdamW optimizer with default settings.
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=max_lr
+    )
+
+    # Store the training loss after every update.
+    losses = []
+
+    # Main training loop.
+    for step in range(n_steps):
+
+        # Calculate the learning rate for the current update.
+        current_lr = lr_at(
+            step,
+            max_lr,
+            warmup,
+            n_steps,
+            min_lr
+        )
+
+        # Update the learning rate of every optimizer parameter group.
+        for param_group in optimizer.param_groups:
+            param_group["lr"] = current_lr
+
+        # Draw a random batch of token sequences.
+        idx = get_batch(data, batch_size, generator)
+
+        # Prepare inputs and next-token prediction targets.
+        inputs = idx[:, :-1]
+        targets = idx[:, 1:]
+
+        # Forward pass: obtain vocabulary logits.
+        logits = model(inputs)
+
+        # Calculate mean cross-entropy loss over all positions.
+        loss = F.cross_entropy(
+            logits.reshape(-1, logits.size(-1)),
+            targets.reshape(-1)
+        )
+
+        # Convert the loss into a Python float and record it.
+        loss_value = loss.item()
+        losses.append(loss_value)
+
+        # Stop training immediately if the loss is NaN or infinite.
+        if not math.isfinite(loss_value):
+            break
+
+        # Clear previously accumulated gradients.
+        optimizer.zero_grad()
+
+        # Backpropagate the loss.
+        loss.backward()
+
+        # Update model parameters using AdamW.
+        optimizer.step()
+
+    return losses
+

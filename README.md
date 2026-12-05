@@ -23,6 +23,7 @@ python scaffold.py
 - [x] **11.** max_activation
 - [x] **12.** gate_stats
 - [x] **13.** lr_at
+- [x] **14.** train
 
 ---
 
