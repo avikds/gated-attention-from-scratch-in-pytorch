@@ -28,7 +28,6 @@ python scaffold.py
 ## Results
 
 ```
-Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
 [1] TinyStories: 2,118,452 training rows and 1,000 validation rows of 48 tokens, each
     starting with the same start token. Word-level vocabulary of 512 tokens; 10.1% of tokens are <unk>.
     (paper: 3.5 trillion tokens, context 4,096.)
@@ -52,8 +51,7 @@ Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF
     (paper: 4e-3 against 8e-3 on 48-layer dense models; ours differ by a factor of 5, not 2.)
     max lr 0.01:
                        smoothed train max in second half   held-out  perplexity
-C:\Users\avikd\AppData\Roaming\Python\Python314\site-packages\triton\windows_utils.py:465: UserWarning: Failed to find CUDA. Install CUDA Toolkit (https://developer.nvidia.com/cuda-downloads) or set CUDA_HOME / CUDA_PATH environment variable.
-  warnings.warn("Failed to find CUDA."
+
       baseline                  3.223              3.903      3.253        25.9
       G1 elementwise            2.559              2.906      2.527        12.5
     max lr 0.05:
