@@ -22,6 +22,7 @@ python scaffold.py
 - [x] **10.** first_token_share
 - [x] **11.** max_activation
 - [x] **12.** gate_stats
+- [x] **13.** lr_at
 
 ---
 

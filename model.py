@@ -776,3 +776,37 @@ def gate_stats(Y, score, threshold=1e-2):
         "sparsity_mean_scaled": sparsity_mean_scaled.item()
     }
 
+# Step 13 - lr_at
+def lr_at(step, max_lr, warmup, total, min_lr=0.0):
+    """
+    Calculate the learning rate for a given training update.
+
+    The schedule consists of:
+        1. Linear warm-up during the first `warmup` updates.
+        2. Cosine decay from max_lr to min_lr afterward.
+
+    Args:
+        step: Current update number, starting from 0.
+        max_lr: Maximum learning rate.
+        warmup: Number of warm-up updates.
+        total: Total number of training updates.
+        min_lr: Minimum learning rate after cosine decay.
+
+    Returns:
+        float: Learning rate for the specified update.
+    """
+
+    # Phase 1: Linear warm-up.
+    if step < warmup:
+        return max_lr * (step + 1) / warmup
+
+    # Phase 2: Calculate progress through cosine decay.
+    progress = (step - warmup) / max(1, total - warmup)
+
+    # Cosine decay from max_lr to min_lr.
+    lr = min_lr + 0.5 * (max_lr - min_lr) * (
+        1 + math.cos(math.pi * progress)
+    )
+
+    return float(lr)
+
