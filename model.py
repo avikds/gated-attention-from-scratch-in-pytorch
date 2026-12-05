@@ -192,3 +192,45 @@ def merged_head_map(attn, k):
     # Combine both projections into a single linear map.
     return W_V_head @ W_O_head
 
+# Step 5 - gate_activation
+def gate_activation(z, act="sigmoid"):
+    """
+    Apply the selected activation function to gate pre-activations.
+
+    Args:
+        z: Input tensor of any shape.
+        act: Activation function. Supported options:
+            - "sigmoid": Standard sigmoid activation.
+            - "ns_sigmoid": Non-sparse sigmoid activation.
+            - "silu": Sigmoid Linear Unit activation.
+            - "identity": Returns the input unchanged.
+
+    Returns:
+        Tensor of the same shape as z containing gating scores.
+
+    Raises:
+        ValueError: If an unsupported activation name is provided.
+    """
+
+    if act == "sigmoid":
+        # Standard sigmoid: scores lie in the range (0, 1).
+        return torch.sigmoid(z)
+
+    elif act == "ns_sigmoid":
+        # Non-sparse sigmoid: shifts scores into the range (0.5, 1).
+        return 0.5 + 0.5 * torch.sigmoid(z)
+
+    elif act == "silu":
+        # SiLU (Swish): z multiplied by its sigmoid.
+        return z * torch.sigmoid(z)
+
+    elif act == "identity":
+        # Identity activation: returns the pre-activations unchanged.
+        return z
+
+    else:
+        raise ValueError(
+            f"Unsupported activation '{act}'. "
+            "Choose from 'sigmoid', 'ns_sigmoid', 'silu', or 'identity'."
+        )
+

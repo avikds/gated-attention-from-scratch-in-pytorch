@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** sdpa
 - [x] **3.** Attention
 - [x] **4.** merged_head_map
+- [x] **5.** gate_activation
 
 ---
 
