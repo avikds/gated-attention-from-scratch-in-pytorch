@@ -159,3 +159,36 @@ class Attention(nn.Module):
 
         return O
 
+# Step 4 - merged_head_map
+def merged_head_map(attn, k):
+    """
+    Return the combined value-output projection matrix for head k.
+
+    Uses the row-vector convention:
+        X @ W_V_head @ W_O_head
+
+    Args:
+        attn: An initialized Attention layer.
+        k: Zero-indexed attention head.
+
+    Returns:
+        Tensor of shape (d_model, d_model), representing
+        W_V^(k) @ W_O^(k).
+    """
+
+    # Dimension of each attention head.
+    d_k = attn.d_k
+
+    # Identify the columns belonging to head k.
+    start = k * d_k
+    end = (k + 1) * d_k
+
+    # Extract the value projection matrix for head k.
+    W_V_head = attn.W_V.weight.T[:, start:end]
+
+    # Extract the corresponding rows of the output projection.
+    W_O_head = attn.W_O.weight.T[start:end, :]
+
+    # Combine both projections into a single linear map.
+    return W_V_head @ W_O_head
+
