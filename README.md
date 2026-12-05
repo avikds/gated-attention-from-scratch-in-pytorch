@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** gate_activation
 - [x] **6.** Gate
 - [x] **7.** GatedAttention
+- [x] **8.** Block
 
 ---
 

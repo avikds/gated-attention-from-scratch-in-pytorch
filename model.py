@@ -473,3 +473,91 @@ class GatedAttention(Attention):
 
         return O
 
+# Step 8 - Block
+import torch.nn.functional as F
+
+
+class Block(nn.Module):
+    """
+    Pre-normalization Transformer block with gated multi-head attention.
+
+    Architecture:
+        x1  = x + Attention(RMSNorm(x))
+        out = x1 + FFN(RMSNorm(x1))
+
+    When match_params=True, the feed-forward width is reduced
+    to compensate for additional attention and gating parameters.
+    """
+
+    def __init__(
+        self,
+        d_model,
+        h,
+        d_ff,
+        position=None,
+        match_params=True,
+        **attn_kwargs
+    ):
+        super().__init__()
+
+        # First RMSNorm followed by gated multi-head attention.
+        self.norm1 = RMSNorm(d_model)
+        self.attn = GatedAttention(
+            d_model,
+            h,
+            position,
+            **attn_kwargs
+        )
+
+        # Calculate the additional attention parameters beyond
+        # the four standard d_model x d_model projection matrices.
+        added = (
+            sum(p.numel() for p in self.attn.parameters())
+            - 4 * d_model ** 2
+        )
+
+        # Reduce the FFN width to approximately preserve the
+        # parameter count of the original ungated Transformer block.
+        if match_params:
+            d_ff = d_ff - math.ceil(
+                added / (2 * d_model)
+            )
+
+        # Second RMSNorm and feed-forward network.
+        self.norm2 = RMSNorm(d_model)
+
+        self.fc1 = nn.Linear(
+            d_model,
+            d_ff,
+            bias=False
+        )
+
+        self.fc2 = nn.Linear(
+            d_ff,
+            d_model,
+            bias=False
+        )
+
+    def forward(self, x):
+        """
+        Apply pre-normalized gated attention and feed-forward layers.
+
+        Args:
+            x: Input tensor of shape (B, n, d_model).
+
+        Returns:
+            Output tensor of shape (B, n, d_model).
+        """
+
+        # Pre-normalization followed by attention and residual connection.
+        x1 = x + self.attn(self.norm1(x))
+
+        # Pre-normalization followed by GELU feed-forward network.
+        out = x1 + self.fc2(
+            F.gelu(
+                self.fc1(self.norm2(x1))
+            )
+        )
+
+        return out
+
