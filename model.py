@@ -68,3 +68,94 @@ def sdpa(Q, K, V):
 
     return Y, S
 
+# Step 3 - Attention
+class Attention(nn.Module):
+    """
+    Standard multi-head attention.
+
+    Q, K, V = XW_Q, XW_K, XW_V
+    O = Concat(head_1, ..., head_h)W_O
+    """
+
+    def __init__(self, d_model, h):
+        super().__init__()
+
+        # Number of attention heads and dimension of each head.
+        self.h = h
+        self.d_k = d_model // h
+
+        # Linear projections for queries, keys, values, and output.
+        # Bias is disabled for all four projections.
+        self.W_Q = nn.Linear(d_model, d_model, bias=False)
+        self.W_K = nn.Linear(d_model, d_model, bias=False)
+        self.W_V = nn.Linear(d_model, d_model, bias=False)
+        self.W_O = nn.Linear(d_model, d_model, bias=False)
+
+        # Stores the attention scores from the most recent forward pass.
+        self.last_S = None
+
+    def split(self, t):
+        """
+        Split the projected tensor into multiple attention heads.
+
+        Args:
+            t: Tensor of shape (B, n, h * d_k).
+
+        Returns:
+            Tensor of shape (B, h, n, d_k).
+        """
+        B, n, _ = t.shape
+
+        # Separate the head dimension and move it before the sequence dimension.
+        return t.reshape(B, n, self.h, self.d_k).transpose(1, 2)
+
+    def merge(self, t):
+        """
+        Merge multiple attention heads into a single representation.
+
+        Args:
+            t: Tensor of shape (B, h, n, d_k).
+
+        Returns:
+            Tensor of shape (B, n, h * d_k).
+        """
+        B, h, n, d_k = t.shape
+
+        # Move the head dimension after the sequence dimension and concatenate.
+        return t.transpose(1, 2).contiguous().reshape(
+            B, n, h * d_k
+        )
+
+    def forward(self, X):
+        """
+        Apply causal multi-head attention.
+
+        Args:
+            X: Input tensor of shape (B, n, d_model).
+
+        Returns:
+            O: Output tensor of shape (B, n, d_model).
+
+        Also stores the detached attention scores in self.last_S
+        with shape (B, h, n, n).
+        """
+
+        # Project the input into queries, keys, and values.
+        Q = self.split(self.W_Q(X))
+        K = self.split(self.W_K(X))
+        V = self.split(self.W_V(X))
+
+        # Compute scaled dot-product attention across all heads.
+        Y, S = sdpa(Q, K, V)
+
+        # Store attention scores without retaining the computation graph.
+        self.last_S = S.detach()
+
+        # Merge all attention heads into the original model dimension.
+        Y = self.merge(Y)
+
+        # Apply the final output projection.
+        O = self.W_O(Y)
+
+        return O
+
