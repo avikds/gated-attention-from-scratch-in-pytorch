@@ -722,3 +722,57 @@ def max_activation(hiddens):
 
     return per_layer, mean
 
+# Step 12 - gate_stats
+def gate_stats(Y, score, threshold=1e-2):
+    """
+    Measure gate-score statistics and the sparsity induced
+    in the scaled dot-product attention output.
+
+    Args:
+        Y: SDPA output before gating, typically of shape
+           (B, h, n, d_k).
+        score: Gating scores broadcastable to the shape of Y.
+        threshold: Absolute-value threshold used to measure sparsity.
+
+    Returns:
+        dict: Python floats containing:
+            mean_score: Mean gating score.
+            below_half: Fraction of scores strictly below 0.5.
+            sparsity_before: Fraction of near-zero values in Y.
+            sparsity_after: Fraction of near-zero values in Y * score.
+            sparsity_mean_scaled: Fraction of near-zero values in
+                                  Y * mean_score.
+    """
+
+    # Expand gating scores to match the complete SDPA output shape.
+    # This ensures that every element of Y has a corresponding score.
+    score = torch.broadcast_to(score, Y.shape)
+
+    # Calculate the mean gating score across all elements.
+    mean_score = score.mean()
+
+    # Measure the fraction of gating scores strictly below 0.5.
+    below_half = (score < 0.5).float().mean()
+
+    # Measure the fraction of near-zero SDPA output values before gating.
+    sparsity_before = (Y.abs() < threshold).float().mean()
+
+    # Apply the elementwise gate and measure the resulting sparsity.
+    gated_Y = Y * score
+    sparsity_after = (gated_Y.abs() < threshold).float().mean()
+
+    # Scale the original SDPA output by the global mean gating score.
+    mean_scaled_Y = Y * mean_score
+    sparsity_mean_scaled = (
+        mean_scaled_Y.abs() < threshold
+    ).float().mean()
+
+    # Return all measurements as standard Python floats.
+    return {
+        "mean_score": mean_score.item(),
+        "below_half": below_half.item(),
+        "sparsity_before": sparsity_before.item(),
+        "sparsity_after": sparsity_after.item(),
+        "sparsity_mean_scaled": sparsity_mean_scaled.item()
+    }
+

@@ -21,6 +21,7 @@ python scaffold.py
 - [x] **9.** GatedGPT
 - [x] **10.** first_token_share
 - [x] **11.** max_activation
+- [x] **12.** gate_stats
 
 ---
 
