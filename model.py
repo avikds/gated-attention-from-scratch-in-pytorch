@@ -695,3 +695,30 @@ def first_token_share(S):
     # Compute the overall mean and convert it to a Python float.
     return first_token_weights.mean().item()
 
+# Step 11 - max_activation
+def max_activation(hiddens):
+    """
+    Measure the maximum absolute hidden-state activation per layer.
+
+    Args:
+        hiddens: List of tensors containing the hidden states
+                 output by each Transformer layer.
+
+    Returns:
+        per_layer: List of Python floats, each representing the
+                   maximum absolute activation in that layer.
+        mean: Python float representing the mean maximum activation
+              across all layers.
+    """
+
+    # Calculate the maximum absolute activation for each layer.
+    per_layer = [
+        h.abs().max().item()
+        for h in hiddens
+    ]
+
+    # Calculate the mean of the maximum activations across layers.
+    mean = sum(per_layer) / len(per_layer) if per_layer else 0.0
+
+    return per_layer, mean
+

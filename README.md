@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** Block
 - [x] **9.** GatedGPT
 - [x] **10.** first_token_share
+- [x] **11.** max_activation
 
 ---
 
