@@ -354,3 +354,122 @@ class Gate(nn.Module):
         else:
             return Y * s
 
+# Step 7 - GatedAttention
+class GatedAttention(Attention):
+    """
+    Multi-head attention with an optional gating mechanism.
+
+    Supported gate positions:
+        G1: SDPA output (recommended position).
+        G2: Value projections.
+        G3: Key projections.
+        G4: Query projections.
+        G5: Final output after the output projection.
+
+    All gate scores are computed from the original layer input X.
+    """
+
+    def __init__(self, d_model, h, position=None, head_norm=False, **gate_kwargs):
+        super().__init__(d_model, h)
+
+        # Validate the requested gate position.
+        valid_positions = (None, "G1", "G2", "G3", "G4", "G5")
+
+        if position not in valid_positions:
+            raise ValueError(
+                f"Invalid gate position: {position}. "
+                f"Choose from {valid_positions}."
+            )
+
+        self.position = position
+
+        # Initialize the gate according to its selected position.
+        if position is None:
+            self.gate = None
+
+        elif position == "G5":
+            # G5 operates on the complete output as a single head.
+            self.gate = Gate(
+                d_model,
+                1,
+                d_model,
+                **gate_kwargs
+            )
+
+        else:
+            # G1-G4 operate independently on the original attention heads.
+            self.gate = Gate(
+                d_model,
+                h,
+                self.d_k,
+                **gate_kwargs
+            )
+
+        # Optionally normalize each attention head independently.
+        self.head_norm = RMSNorm(self.d_k) if head_norm else None
+
+        # Store intermediate tensors for analysis and evaluation.
+        self.last_Y = None
+        self.last_Y_gated = None
+
+    def forward(self, X):
+        """
+        Apply multi-head attention with the selected gating position.
+
+        Args:
+            X: Input tensor of shape (B, n, d_model).
+
+        Returns:
+            O: Output tensor of shape (B, n, d_model).
+
+        Stores:
+            last_S: Attention scores of shape (B, h, n, n).
+            last_Y: Raw SDPA output of shape (B, h, n, d_k).
+            last_Y_gated: Post-normalization and G1-gating representation.
+        """
+
+        # Project the input into queries, keys, and values.
+        Q = self.split(self.W_Q(X))
+        K = self.split(self.W_K(X))
+        V = self.split(self.W_V(X))
+
+        # G4: Apply gating to queries.
+        if self.position == "G4":
+            Q = self.gate(Q, X)
+
+        # G3: Apply gating to keys.
+        if self.position == "G3":
+            K = self.gate(K, X)
+
+        # G2: Apply gating to values.
+        if self.position == "G2":
+            V = self.gate(V, X)
+
+        # Compute causal scaled dot-product attention.
+        Y, S = sdpa(Q, K, V)
+
+        # Store attention scores and the raw SDPA output.
+        self.last_S = S.detach()
+        self.last_Y = Y.detach()
+
+        # Optionally apply RMS normalization to each attention head.
+        if self.head_norm is not None:
+            Y = self.head_norm(Y)
+
+        # G1: Apply gating to the SDPA output before concatenation.
+        if self.position == "G1":
+            Y = self.gate(Y, X)
+
+        # Store the representation after optional head normalization
+        # and G1 gating, but before concatenating the heads.
+        self.last_Y_gated = Y.detach()
+
+        # Merge all attention heads and apply the output projection.
+        O = self.W_O(self.merge(Y))
+
+        # G5: Apply gating to the final projected output.
+        if self.position == "G5":
+            O = self.gate(O.unsqueeze(1), X).squeeze(1)
+
+        return O
+
