@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** GatedAttention
 - [x] **8.** Block
 - [x] **9.** GatedGPT
+- [x] **10.** first_token_share
 
 ---
 

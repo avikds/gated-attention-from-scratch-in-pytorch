@@ -675,3 +675,23 @@ class GatedGPT(nn.Module):
 
         return logits
 
+# Step 10 - first_token_share
+def first_token_share(S):
+    """
+    Calculate the mean attention weight allocated to the first token.
+
+    Args:
+        S: Attention scores of shape (..., n, n).
+
+    Returns:
+        float: Mean attention weight on token 0 across all
+               leading dimensions and query positions.
+    """
+
+    # Extract attention weights assigned to the first token
+    # across every query position and leading dimension.
+    first_token_weights = S[..., :, 0]
+
+    # Compute the overall mean and convert it to a Python float.
+    return first_token_weights.mean().item()
+
